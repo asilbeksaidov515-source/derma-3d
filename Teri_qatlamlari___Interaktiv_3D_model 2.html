@@ -1,0 +1,965 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Teri qatlamlari — Interaktiv 3D model</title>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+  <style>
+    :root {
+      --bg2: #060b16;
+      --panel: rgba(15, 25, 46, 0.90);
+      --card: rgba(24, 38, 68, 0.74);
+      --border: rgba(148, 163, 184, 0.22);
+      --teal: #14b8a6;
+      --teal-glow: rgba(20, 184, 166, 0.35);
+      --blue: #38bdf8;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: radial-gradient(circle at 50% 42%, #132345 0%, var(--bg2) 100%);
+      color: var(--text);
+      height: 100dvh;
+      width: 100vw;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .top-bar {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 10px 12px 6px;
+      z-index: 25;
+      flex-shrink: 0;
+    }
+
+    .skin-switch {
+      display: inline-flex;
+      background: rgba(15, 25, 46, 0.94);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px;
+      gap: 4px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+    }
+
+    .sw-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 6px 16px;
+      border-radius: 999px;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.2s;
+    }
+    .sw-btn strong { display: block; font-size: 12.5px; color: inherit; }
+    .sw-btn span { display: block; font-size: 10px; opacity: 0.85; }
+    .sw-btn.active {
+      background: linear-gradient(135deg, #2dd4bf, #0d9488);
+      color: #042f2e;
+      box-shadow: 0 0 18px var(--teal-glow);
+    }
+
+    .workspace {
+      flex: 1;
+      position: relative;
+      display: grid;
+      grid-template-columns: 310px 1fr 330px;
+      gap: 12px;
+      padding: 6px 12px 12px;
+      min-height: 0;
+    }
+
+    .panel {
+      background: var(--panel);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      z-index: 15;
+    }
+    .panel::-webkit-scrollbar { width: 4px; }
+    .panel::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.25); border-radius: 99px; }
+
+    .kicker { font-size: 10px; font-weight: 800; letter-spacing: 0.8px; color: var(--teal); text-transform: uppercase; }
+    .main-title { font-size: 19px; font-weight: 800; line-height: 1.25; margin: 4px 0 12px; }
+    .part-head { display: flex; align-items: center; gap: 8px; font-size: 16.5px; font-weight: 800; margin-bottom: 3px; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+    .latin-sub { font-size: 12px; color: var(--blue); font-style: italic; margin-bottom: 9px; }
+    .desc-text { font-size: 12.8px; line-height: 1.5; color: #cbd5e1; }
+    .sub-lbl { font-size: 10px; font-weight: 800; letter-spacing: 0.7px; color: var(--muted); text-transform: uppercase; margin: 12px 0 6px; }
+
+    .size-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 9px 11px;
+      margin-top: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+    }
+
+    .fact-box {
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      border-radius: 11px;
+      padding: 9px 11px;
+      margin-top: 9px;
+      font-size: 12px;
+      line-height: 1.45;
+      color: #fde68a;
+    }
+
+    .stage-wrap {
+      position: relative;
+      border-radius: 18px;
+      overflow: hidden;
+      min-height: 270px;
+    }
+
+    #canvas3d {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      cursor: grab;
+    }
+    #canvas3d:active { cursor: grabbing; }
+
+    #labelsLayer { position: absolute; inset: 0; pointer-events: none; z-index: 10; }
+
+    .pin-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      background: rgba(11, 20, 38, 0.9);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #fff;
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+      pointer-events: auto;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+    }
+
+    .sim-banner {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 50px;
+      background: rgba(15, 25, 46, 0.9);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 12px;
+      padding: 8px 12px;
+      font-size: 12px;
+      line-height: 1.4;
+      display: none;
+      z-index: 14;
+    }
+    .sim-banner strong { display: block; color: var(--blue); margin-bottom: 2px; }
+
+    .zoom-tools {
+      position: absolute;
+      right: 10px;
+      bottom: 10px;
+      display: flex;
+      gap: 6px;
+      z-index: 14;
+    }
+    .z-btn {
+      width: 34px; height: 34px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: #fff;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 10px;
+      flex-shrink: 0;
+    }
+
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 8px 2px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+    }
+    .tab-btn.active { color: var(--teal); border-bottom-color: var(--teal); }
+    .tab-info-btn { display: none; }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 8px 11px;
+      margin-bottom: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .switch-pill {
+      width: 36px; height: 20px;
+      border-radius: 999px;
+      background: #334155;
+      position: relative;
+      transition: background 0.2s;
+      flex-shrink: 0;
+    }
+    .switch-pill::after {
+      content: "";
+      position: absolute;
+      top: 2px; left: 2px;
+      width: 16px; height: 16px;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform 0.2s;
+    }
+    .switch-pill.on { background: var(--teal); }
+    .switch-pill.on::after { transform: translateX(16px); }
+
+    .part-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
+
+    .part-btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 7px 9px;
+      border-radius: 10px;
+      font-size: 11.2px;
+      font-weight: 600;
+      text-align: left;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 5px;
+      cursor: pointer;
+    }
+    .part-btn.active { border-color: var(--teal); background: rgba(20, 184, 166, 0.22); }
+    .part-btn.full { grid-column: 1 / -1; }
+    .part-btn .left { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .closeup-tag {
+      font-size: 9px; font-weight: 800; color: var(--teal);
+      background: rgba(20, 184, 166, 0.16); padding: 2px 5px; border-radius: 5px; flex-shrink: 0;
+    }
+
+    .cut-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
+      background: rgba(15, 23, 42, 0.7);
+      padding: 4px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      margin-bottom: 10px;
+    }
+    .cut-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 6px 4px;
+      border-radius: 8px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .cut-btn.active { background: var(--teal); color: #042f2e; }
+
+    .slider-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 9px 11px;
+      margin-bottom: 8px;
+    }
+    .slider-box input[type="range"] { width: 100%; accent-color: var(--teal); margin-top: 6px; }
+
+    .sim-btn {
+      width: 100%;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 9px 11px;
+      border-radius: 11px;
+      font-size: 12px;
+      font-weight: 700;
+      text-align: left;
+      margin-bottom: 7px;
+      cursor: pointer;
+    }
+    .sim-btn.active { border-color: var(--teal); background: rgba(20, 184, 166, 0.22); color: #5eead4; }
+
+    @media (max-width: 900px) {
+      .workspace {
+        grid-template-columns: 1fr;
+        grid-template-rows: 1fr auto;
+        padding: 4px 8px 8px;
+        gap: 6px;
+      }
+      .panel-left { display: none; }
+      .tab-info-btn { display: block; }
+      .panel-right { max-height: 40dvh; padding: 11px; }
+      .sw-btn span { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="top-bar">
+    <div class="skin-switch">
+      <button class="sw-btn active" id="btnThin" onclick="setSkin('thin')">
+        <strong>Yupqa teri</strong>
+        <span>Tananing ko‘p qismi</span>
+      </button>
+      <button class="sw-btn" id="btnThick" onclick="setSkin('thick')">
+        <strong>Qalin teri</strong>
+        <span>Kaft va tovon</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="workspace">
+    <!-- CHAP PANEL (Keng ekran) -->
+    <aside class="panel panel-left">
+      <div class="kicker">Interaktiv 3D model</div>
+      <div class="main-title">Teri qatlamlari</div>
+      <div id="desktopInfoSlot"></div>
+    </aside>
+
+    <!-- MARKAZIY 3D SAHNA -->
+    <div class="stage-wrap">
+      <canvas id="canvas3d"></canvas>
+      <div id="labelsLayer"></div>
+      <div class="sim-banner" id="simBanner"></div>
+      <div class="zoom-tools">
+        <button class="z-btn" onclick="zoomBy(-1.1)">+</button>
+        <button class="z-btn" onclick="zoomBy(1.1)">−</button>
+        <button class="z-btn" onclick="resetCam()">↺</button>
+      </div>
+    </div>
+
+    <!-- O'NG PANEL -->
+    <aside class="panel panel-right">
+      <div class="tabs">
+        <button class="tab-btn tab-info-btn" onclick="switchTab('info', this)">Ma’lumot</button>
+        <button class="tab-btn active" id="tabBtnParts" onclick="switchTab('parts', this)">Qismlar</button>
+        <button class="tab-btn" onclick="switchTab('view', this)">Ko‘rinish</button>
+        <button class="tab-btn" onclick="switchTab('sim', this)">Harakatda</button>
+      </div>
+
+      <!-- MOBIL MA'LUMOT TABI -->
+      <div id="tab-info" style="display:none;">
+        <div id="mobileInfoSlot"></div>
+      </div>
+
+      <!-- QISMLAR TABI -->
+      <div id="tab-parts">
+        <div class="toggle-row" onclick="toggleLabels()">
+          <span>Yorliqlarni ko‘rsatish</span>
+          <div class="switch-pill on" id="lblSwitch"></div>
+        </div>
+
+        <div class="sub-lbl">Uchta asosiy qatlam</div>
+        <div class="part-grid">
+          <button class="part-btn active" data-k="epidermis" onclick="selectPart('epidermis')"><span class="left"><span class="dot" style="background:#f6c28b"></span>Epidermis</span></button>
+          <button class="part-btn" data-k="dermis" onclick="selectPart('dermis')"><span class="left"><span class="dot" style="background:#e07a7a"></span>Derma</span></button>
+          <button class="part-btn full" data-k="hypodermis" onclick="selectPart('hypodermis')"><span class="left"><span class="dot" style="background:#facc15"></span>Gipoderma</span></button>
+        </div>
+
+        <div class="sub-lbl">Epidermis qavatlari</div>
+        <div class="part-grid">
+          <button class="part-btn" data-k="corneum" onclick="selectPart('corneum')"><span class="left"><span class="dot" style="background:#f7d7ba"></span>Muguz qavat</span></button>
+          <button class="part-btn" data-k="lucidum" onclick="selectPart('lucidum')"><span class="left"><span class="dot" style="background:#fde68a"></span>Yaltiroq qavat</span></button>
+          <button class="part-btn" data-k="granulosum" onclick="selectPart('granulosum')"><span class="left"><span class="dot" style="background:#f2ba96"></span>Donador qavat</span></button>
+          <button class="part-btn" data-k="spinosum" onclick="selectPart('spinosum')"><span class="left"><span class="dot" style="background:#e89b78"></span>Tikanaksimon</span></button>
+          <button class="part-btn full" data-k="basale" onclick="selectPart('basale')"><span class="left"><span class="dot" style="background:#d97757"></span>Bazal qavat</span></button>
+        </div>
+
+        <div class="sub-lbl">Epidermis hujayralari</div>
+        <div class="part-grid">
+          <button class="part-btn full" data-k="keratinocyte" onclick="selectPart('keratinocyte', true)"><span class="left"><span class="dot" style="background:#fbbf24"></span>Keratinotsit</span><span class="closeup-tag">YAQINDAN</span></button>
+          <button class="part-btn full" data-k="melanocyte" onclick="selectPart('melanocyte', true)"><span class="left"><span class="dot" style="background:#92400e"></span>Melanotsit</span><span class="closeup-tag">YAQINDAN</span></button>
+          <button class="part-btn full" data-k="melanin" onclick="selectPart('melanin', true)"><span class="left"><span class="dot" style="background:#451a03"></span>Melanin donachalari</span><span class="closeup-tag">YAQINDAN</span></button>
+          <button class="part-btn full" data-k="langerhans" onclick="selectPart('langerhans', true)"><span class="left"><span class="dot" style="background:#38bdf8"></span>Langergans hujayrasi</span><span class="closeup-tag">YAQINDAN</span></button>
+          <button class="part-btn full" data-k="merkel" onclick="selectPart('merkel', true)"><span class="left"><span class="dot" style="background:#84cc16"></span>Merkel hujayrasi</span><span class="closeup-tag">YAQINDAN</span></button>
+        </div>
+
+        <div class="sub-lbl">Derma ichida</div>
+        <div class="part-grid">
+          <button class="part-btn" data-k="papillary" onclick="selectPart('papillary')"><span class="left"><span class="dot" style="background:#fda4af"></span>So‘rg‘ichsimon</span></button>
+          <button class="part-btn" data-k="reticular" onclick="selectPart('reticular')"><span class="left"><span class="dot" style="background:#e11d48"></span>To‘rsimon derma</span></button>
+          <button class="part-btn" data-k="papilla" onclick="selectPart('papilla')"><span class="left"><span class="dot" style="background:#fb7185"></span>Derma so‘rg‘ichi</span></button>
+          <button class="part-btn" data-k="collagen" onclick="selectPart('collagen')"><span class="left"><span class="dot" style="background:#fbcfe8"></span>Kollagen</span></button>
+          <button class="part-btn full" data-k="fibroblast" onclick="selectPart('fibroblast')"><span class="left"><span class="dot" style="background:#c084fc"></span>Fibroblast</span></button>
+        </div>
+
+        <div class="sub-lbl">Soch va bezlar</div>
+        <div class="part-grid">
+          <button class="part-btn" data-k="hair" onclick="selectPart('hair')"><span class="left"><span class="dot" style="background:#94a3b8"></span>Soch follikulasi</span></button>
+          <button class="part-btn" data-k="sebaceous" onclick="selectPart('sebaceous')"><span class="left"><span class="dot" style="background:#fde047"></span>Yog‘ bezi</span></button>
+          <button class="part-btn" data-k="sweat_gland" onclick="selectPart('sweat_gland')"><span class="left"><span class="dot" style="background:#38bdf8"></span>Ter bezi</span></button>
+          <button class="part-btn" data-k="sweat_duct" onclick="selectPart('sweat_duct')"><span class="left"><span class="dot" style="background:#7dd3fc"></span>Ter nayi</span></button>
+          <button class="part-btn full" data-k="sweat_pore" onclick="selectPart('sweat_pore')"><span class="left"><span class="dot" style="background:#bae6fd"></span>Ter teshigi (pora)</span></button>
+        </div>
+
+        <div class="sub-lbl">Yog‘ qatlami</div>
+        <div class="part-grid">
+          <button class="part-btn full" data-k="adipose" onclick="selectPart('adipose')"><span class="left"><span class="dot" style="background:#facc15"></span>Yog‘ to‘qimasi</span></button>
+        </div>
+
+        <div class="sub-lbl">Qon va nervlar</div>
+        <div class="part-grid">
+          <button class="part-btn" data-k="artery" onclick="selectPart('artery')"><span class="left"><span class="dot" style="background:#ef4444"></span>Arteriya</span></button>
+          <button class="part-btn" data-k="vein" onclick="selectPart('vein')"><span class="left"><span class="dot" style="background:#3b82f6"></span>Vena</span></button>
+          <button class="part-btn" data-k="capillary" onclick="selectPart('capillary')"><span class="left"><span class="dot" style="background:#f87171"></span>Kapillyar</span></button>
+          <button class="part-btn" data-k="nerve" onclick="selectPart('nerve')"><span class="left"><span class="dot" style="background:#eab308"></span>Nerv tolasi</span></button>
+        </div>
+
+        <div class="sub-lbl">Sezgi retseptorlari</div>
+        <div class="part-grid">
+          <button class="part-btn" data-k="meissner" onclick="selectPart('meissner')"><span class="left"><span class="dot" style="background:#a855f7"></span>Meyssner tanachasi</span></button>
+          <button class="part-btn" data-k="pacinian" onclick="selectPart('pacinian')"><span class="left"><span class="dot" style="background:#e2e8f0"></span>Pachini tanachasi</span></button>
+          <button class="part-btn full" data-k="free_nerve" onclick="selectPart('free_nerve')"><span class="left"><span class="dot" style="background:#fde047"></span>Erkin nerv oxirlari</span></button>
+        </div>
+      </div>
+
+      <!-- KO'RINISH TABI -->
+      <div id="tab-view" style="display:none;">
+        <div class="sub-lbl" style="margin-top:2px;">Kesim turi</div>
+        <div class="cut-row">
+          <button class="cut-btn active" onclick="setCut('front', this)">Old kesim</button>
+          <button class="cut-btn" onclick="setCut('corner', this)">Burchak kesim</button>
+          <button class="cut-btn" onclick="setCut('closed', this)">Yopiq</button>
+        </div>
+
+        <div class="slider-box">
+          <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:700;">
+            <span>Qatlamlarni ajratish</span>
+            <span id="explodePct" style="color:var(--teal);">0%</span>
+          </div>
+          <input type="range" id="explodeRange" min="0" max="100" value="0" oninput="setExplode(this.value)" />
+        </div>
+
+        <div class="toggle-row" onclick="toggleFocus()">
+          <span>Faqat tanlangan qismni ko‘rsatish</span>
+          <div class="switch-pill" id="focusSwitch"></div>
+        </div>
+        <div class="toggle-row" onclick="toggleSpin()">
+          <span>Avto-aylanish (360°)</span>
+          <div class="switch-pill on" id="spinSwitch"></div>
+        </div>
+        <button class="sim-btn" onclick="resetCam()">↺ Boshlang‘ich burchakka qaytarish</button>
+      </div>
+
+      <!-- HARAKATDA TABI -->
+      <div id="tab-sim" style="display:none;">
+        <button class="sim-btn" id="simCold" onclick="setSim('cold')">🥶 Sovuq (G‘oz terisi va tomir torayishi)</button>
+        <button class="sim-btn" id="simBlood" onclick="setSim('blood')">🩸 Qon aylanishi (kapillyarlar)</button>
+        <button class="sim-btn" id="simSweat" onclick="setSim('sweat')">💧 Ter ajralishi (ter bezidan)</button>
+        <button class="sim-btn" onclick="setSim('none')">⏹ Simulyatsiyani to‘xtatish</button>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    const DB = {
+      epidermis: { color: "#f6c28b", title: "Epidermis", latin: "Epidermis", desc: "Terining eng ustki himoya qatlami. Yupqa terida 4 qavat, kaft va tovondagi qalin terida 5 qavatdan iborat.", func: "Organizmni mikroblar, suvsizlanish, mexanik shikastlanish va UB-nurlardan himoya qiladi.", size: "0,05 mm – 1,5 mm", fact: "Qiziqarli fakt: Inson umri davomida 18–20 kg o‘lik epidermis hujayrasini to‘kadi." },
+      dermis: { color: "#e07a7a", title: "Derma (Asl teri)", latin: "Dermis (Corium)", desc: "Epidermis ostidagi zich biriktiruvchi to‘qima qatlami. So‘rg‘ichsimon va to‘rsimon qavatlardan tuzilgan.", func: "Teriga mustahkamlik, elastiklik beradi; qon tomirlar, bezlar va nervlarni saqlaydi.", size: "1,0 mm – 4,0 mm", fact: "Qiziqarli fakt: Barmoq izlari aynan derma so‘rg‘ichlari shakliga bog‘liq." },
+      hypodermis: { color: "#facc15", title: "Gipoderma", latin: "Tela subcutanea", desc: "Derma ostida joylashgan g‘ovak biriktiruvchi va yog‘ to‘qimasidan iborat teri osti qavati.", func: "Energiya zaxirasi, issiqlik izolyatsiyasi va ichki a’zolarni zarbadan yumshatish.", size: "2 mm dan bir necha sm gacha", fact: "Qiziqarli fakt: Qovoqlarda deyarli yo‘q, qorin va dumbada eng qalin." },
+      corneum: { color: "#f7d7ba", title: "Muguz qavat", latin: "Stratum corneum", desc: "Yadrosiz, keratin bilan to‘lgan yassi o‘lik muguz tangachalardan iborat eng tashqi qavat.", func: "Ishqalanish va suv yo‘qotilishiga qarshi asosiy to‘siq.", size: "15–30 qator (qalin terida 100+)", fact: "Qiziqarli fakt: Psoriaz va ixtiozda aynan shu qavat ko‘chishi buziladi." },
+      lucidum: { color: "#fde68a", title: "Yaltiroq qavat", latin: "Stratum lucidum", desc: "Faqat kaft va tovondagi qalin terida uchraydigan, eleidin saqlovchi shaffof qavat.", func: "Kaft va tovonga qo‘shimcha chidamlilik va suv o‘tkazmaslik beradi.", size: "2–4 qator hujayra", fact: "Qiziqarli fakt: Yupqa terida bo‘lmaydi." },
+      granulosum: { color: "#f2ba96", title: "Donador qavat", latin: "Stratum granulosum", desc: "Keratogialin donachalariga boy yassi hujayralar qavati.", func: "Suv o‘tkazmaydigan lipid qatlam va keratin shakllanishini ta’minlaydi.", size: "1–4 qator hujayra", fact: "Qiziqarli fakt: Qizil yassi temiratkida qalinlashadi (gipergranulyoz)." },
+      spinosum: { color: "#e89b78", title: "Tikanaksimon qavat", latin: "Stratum spinosum", desc: "Desmosomalar bilan bog‘langan ko‘p burchakli hujayralar qavati.", func: "Teriga mexanik chidamlilik beradi; ichida immun Langergans hujayralari bor.", size: "5–10 qator hujayra", fact: "Qiziqarli fakt: Pemfigusda desmosomalar uzilib, Nikolskiy simptomi chiqadi." },
+      basale: { color: "#d97757", title: "Bazal qavat", latin: "Stratum basale", desc: "Bazal membranada joylashgan bo‘linuvchi hujayralar va melanotsitlar qavati.", func: "Yangi hujayralar hosil qilib epidermisni yangilaydi va pigment ishlab chiqaradi.", size: "1 qator silindrsimon hujayra", fact: "Qiziqarli fakt: Epidermis to‘liq yangilanishi ~28 kun davom etadi." },
+      keratinocyte: { color: "#fbbf24", title: "Keratinotsit", latin: "Keratinocytus", desc: "Epidermis hujayralarining 90% dan ortig‘ini tashkil etuvchi asosiy hujayralar.", func: "Keratin oqsili sintezlab, terini mustahkam va suv o‘tkazmaydigan qiladi.", size: "10–30 mkm", fact: "Qiziqarli fakt: Bazal qavatda tug‘ilib, 4 haftada yuza qavatga ko‘tariladi." },
+      melanocyte: { color: "#92400e", title: "Melanotsit", latin: "Melanocytus", desc: "Bazal qavatda joylashgan, o‘simtali pigment ishlab chiqaruvchi hujayra.", func: "Melanin sintezlab, qo‘shni keratinotsitlarga uzatadi.", size: "Har 5–10 bazal hujayraga 1 ta", fact: "Qiziqarli fakt: Vitiligoda melanotsitlar yo‘qolib oq dog‘lar paydo bo‘ladi." },
+      melanin: { color: "#451a03", title: "Melanin donachalari", latin: "Melaninum", desc: "Melanotsitlar ishlab chiqaradigan jigarrang-qora tabiiy pigment.", func: "Hujayra yadrosini ultrabinafsha nurlar zararidan soyabon kabi himoya qiladi.", size: "0,3–1 mkm granulalar", fact: "Qiziqarli fakt: Teri rangi melanotsitlar soniga emas, melanin miqdoriga bog‘liq." },
+      langerhans: { color: "#38bdf8", title: "Langergans hujayrasi", latin: "Cellula Langerhansi", desc: "Tikanaksimon qavatda joylashgan yulduzsimon immun (dendritik) hujayra.", func: "Teriga kirgan mikrob va allergenlarni tanib, immun tizimga xabar beradi.", size: "Epidermisning 2–5%", fact: "Qiziqarli fakt: Allergik kontakt dermatit rivojlanishida muhim rol o‘ynaydi." },
+      merkel: { color: "#84cc16", title: "Merkel hujayrasi", latin: "Cellula Merkeli", desc: "Bazal qavatda nerv oxiri bilan birikkan nozik sezgi hujayrasi.", func: "Yengil teginish va shakl-teksturani aniq sezishda qatnashadi.", size: "Barmoq uchlarida eng ko‘p", fact: "Qiziqarli fakt: Ko‘zi ojiz insonlar Brayl yozuvini aynan shu hujayralar yordamida o‘qiydi." },
+      papillary: { color: "#fda4af", title: "So‘rg‘ichsimon derma", latin: "Stratum papillare", desc: "Dermaning yupqa ustki qavati — g‘ovak biriktiruvchi to‘qima va kapillyar qovuzloqlaridan iborat.", func: "Epidermisni oziqlantiradi va barmoq izlarini hosil qiladi.", size: "Derma qalinligining ~20%", fact: "Qiziqarli fakt: Qon tomirlar kengayishi tufayli yallig‘lanishda qizarish shu qavatda bo‘ladi." },
+      reticular: { color: "#e11d48", title: "To‘rsimon derma", latin: "Stratum reticulare", desc: "Dermaning zich, qalin kollagen va elastin tutamlaridan tuzilgan asosiy qavati.", func: "Teriga tortilishga chidamlilik va elastiklik beradi.", size: "Derma qalinligining ~80%", fact: "Qiziqarli fakt: Teri qariganda aynan shu qavatdagi kollagen kamayadi." },
+      papilla: { color: "#fb7185", title: "Derma so‘rg‘ichi", latin: "Papilla dermalis", desc: "Epidermis ichiga botib kirgan barmoqsimon bo‘rtmalar.", func: "Epidermis bilan bog‘lanish maydonini oshirib, oziq moddalar yetkazadi.", size: "Balandligi 50–200 mkm", fact: "Qiziqarli fakt: Psoriazda bu so‘rg‘ichlar cho‘zilib (papillomatoz) ‘qonli shudring’ beradi." },
+      collagen: { color: "#fbcfe8", title: "Kollagen tolalari", latin: "Fibrae collageni", desc: "Dermada to‘r shaklida joylashgan mustahkam oqsil tolalar.", func: "Terining yirtilmasligi va tarangligini ta’minlaydi.", size: "Derma quruq vaznining 70%", fact: "Qiziqarli fakt: Teri silida (lyupoma) kollagen parchalanib Pospelov simptomi musbat bo‘ladi." },
+      fibroblast: { color: "#c084fc", title: "Fibroblast", latin: "Fibroblastus", desc: "Dermadagi urchuqsimon asosiy biriktiruvchi to‘qima hujayralari.", func: "Kollagen, elastin va hujayralararo modda (gialuron kislota) ishlab chiqaradi.", size: "20–40 mkm", fact: "Qiziqarli fakt: Jarohat bitishida chandiq hosil bo‘lishini aynan fibroblastlar bajaradi." },
+      hair: { color: "#94a3b8", title: "Soch follikulasi", latin: "Folliculus pili", desc: "Soch ildizi, o‘zagi va soch ko‘taruvchi silliq mushak (m. arrector pili).", func: "Termoregulyatsiya va himoya; sovuqda sochni tik ko‘taradi.", size: "Kaft va tovonda bo‘lmaydi", fact: "Qiziqarli fakt: Qizil yugurikda follikula og‘zida ‘ayollar poshnasi’ simptomi kuzatiladi." },
+      sebaceous: { color: "#fde047", title: "Yog‘ bezi", latin: "Glandula sebacea", desc: "Soch follikulasiga ochiluvchi alveolyar bez.", func: "Teri va sochni yog‘lab, qurib qolish va mikroblardan himoya qiladi.", size: "Yuz va ko‘krakda eng yirik", fact: "Qiziqarli fakt: Yog‘ bezi yo‘li tiqilishi husnbuzar (akne)ga olib keladi." },
+      sweat_gland: { color: "#38bdf8", title: "Ter bezi", latin: "Glandula sudorifera", desc: "Derma chuqurligida koptokcha bo‘lib o‘ralgan bez.", func: "Ter ishlab chiqarib tana haroratini pasaytiradi.", size: "Tanada 2–4 million dona", fact: "Qiziqarli fakt: Issiq kunda ter bezlari sutkasiga bir necha litr ter ajratishi mumkin." },
+      sweat_duct: { color: "#7dd3fc", title: "Ter chiqarish nayi", latin: "Ductus sudoriferus", desc: "Ter bezidan epidermis yuzasigacha spiralsimon ko‘tariluvchi ingichka nay.", func: "Terni teri yuzasiga olib chiqadi.", size: "Diametri ~20–40 mkm", fact: "Qiziqarli fakt: Epidermis ichida u spiralsimon shaklga ega." },
+      sweat_pore: { color: "#bae6fd", title: "Ter teshigi (pora)", latin: "Porus sudoriferus", desc: "Ter nayining teri yuzasiga ochiladigan mikroskopik teshikchasi.", func: "Ter bug‘lanishi uchun chiqish yo‘li.", size: "20–50 mkm", fact: "Qiziqarli fakt: Barmoqdagi teri chiziqlarining qirrasida joylashadi." },
+      adipose: { color: "#facc15", title: "Yog‘ to‘qimasi", latin: "Textus adiposus", desc: "Yog‘ tomchilari bilan to‘lgan yirik adipotsit hujayralar to‘plami.", func: "Issiqlikni ushlab turadi va energiya zaxirasi bo‘ladi.", size: "Adipotsit 50–150 mkm", fact: "Qiziqarli fakt: Yog‘ to‘qimasi teri ostida yumshoq yostiq vazifasini o‘taydi." },
+      artery: { color: "#ef4444", title: "Arteriya", latin: "Arteria", desc: "Kislorodga boy qonni teri qatlamlariga olib keluvchi tomir.", func: "Teri to‘qimalarini oziq modda va kislorod bilan ta’minlaydi.", size: "Chuqur va yuza chigallar", fact: "Qiziqarli fakt: Sovuqda torayib issiqlik yo‘qotilishini kamaytiradi." },
+      vein: { color: "#3b82f6", title: "Vena", latin: "Vena", desc: "Karbonat angidridli qonni teridan olib chiquvchi tomir.", func: "Moddalar almashinuvi mahsulotlarini olib ketadi.", size: "Arteriyalar yonida joylashadi", fact: "Qiziqarli fakt: Teri ko‘karishi (sianoz) venoz qonda kislorod kamayganda ko‘rinadi." },
+      capillary: { color: "#f87171", title: "Kapillyar", latin: "Vas capillare", desc: "Derma so‘rg‘ichlariga kiruvchi eng ingichka qon tomir qovuzloqlari.", func: "Epidermis bilan gaz va oziq almashinuvini bajaradi.", size: "Diametri ~8 mkm", fact: "Qiziqarli fakt: Oq dermografizmda kapillyarlar spazm tufayli torayadi." },
+      nerve: { color: "#eab308", title: "Nerv tolasi", latin: "Fibra nervosa", desc: "Teri bo‘ylab tarqalgan sezuvchi va vegetativ nerv tolalari.", func: "Og‘riq, harorat va teginish signallarini miyaga uzatadi.", size: "Teri bo‘ylab tarmoqlangan", fact: "Qiziqarli fakt: Vegetativ nervlar ter ajralishi va soch ko‘tarilishini boshqaradi." },
+      meissner: { color: "#a855f7", title: "Meyssner tanachasi", latin: "Corpusculum tactus", desc: "Derma so‘rg‘ichlarida joylashgan tuxumsimon nozik teginish retseptori.", func: "Yengil teginish va past chastotali tebranishni sezadi.", size: "Barmoq uchi va labda eng ko‘p", fact: "Qiziqarli fakt: Kiyimning teriga yengil tegishini darhol payqaydi." },
+      pacinian: { color: "#e2e8f0", title: "Pachini tanachasi", latin: "Corpusculum lamellosum", desc: "Chuqur derma va gipodermada joylashgan piyozsimon qavatli yirik retseptor.", func: "Kuchli bosim va tezkor vibratsiyani sezadi.", size: "1–2 mm (eng yirik retseptor)", fact: "Qiziqarli fakt: Ko‘zga ko‘rinadigan darajada yirik yagona teri retseptori." },
+      free_nerve: { color: "#fde047", title: "Erkin nerv oxirlari", latin: "Terminationes nervi liberae", desc: "Epidermisning pastki qavatlarigacha yetib boruvchi yalang‘och nerv uchlari.", func: "Og‘riq, qichishish, issiq va sovuqni sezadi.", size: "Eng keng tarqalgan retseptor", fact: "Qiziqarli fakt: Qichishish (pruritus) signallari aynan shu tolalar orqali o‘tadi." }
+    };
+
+    const canvas = document.getElementById("canvas3d");
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+
+    scene.add(new THREE.AmbientLight(0xdbeafe, 0.85));
+    const l1 = new THREE.DirectionalLight(0xffffff, 1.0); l1.position.set(7, 11, 8); scene.add(l1);
+    const l2 = new THREE.DirectionalLight(0x38bdf8, 0.45); l2.position.set(-7, 4, -6); scene.add(l2);
+
+    const root = new THREE.Group();
+    scene.add(root);
+
+    const W = 4.0, D = 3.2;
+    const grpEpi = new THREE.Group(), grpDer = new THREE.Group(), grpHyp = new THREE.Group(), grpInner = new THREE.Group();
+    root.add(grpHyp, grpDer, grpEpi, grpInner);
+
+    const allMeshes = [];
+    function reg(mesh, k) {
+      mesh.userData.k = k;
+      mesh.userData.baseOp = mesh.material.opacity !== undefined ? mesh.material.opacity : 1;
+      allMeshes.push(mesh);
+      return mesh;
+    }
+
+    // Epidermis 5 qavati
+    const mkLayer = (h, color, k, op) => reg(new THREE.Mesh(
+      new THREE.BoxGeometry(W, h, D),
+      new THREE.MeshPhongMaterial({ color, transparent: true, opacity: op, shininess: 22 })
+    ), k);
+    const mBase = mkLayer(0.14, 0xd97757, "basale", 0.94);
+    const mSpin = mkLayer(0.22, 0xe89b78, "spinosum", 0.88);
+    const mGran = mkLayer(0.11, 0xf2ba96, "granulosum", 0.88);
+    const mLuc  = mkLayer(0.13, 0xfde68a, "lucidum", 0.86);
+    const mCorn = mkLayer(0.20, 0xf7d7ba, "corneum", 0.84);
+    grpEpi.add(mBase, mSpin, mGran, mLuc, mCorn);
+
+    // Epidermis hujayralari (keratinotsit, melanotsit, melanin, langergans, merkel)
+    function addCell(x, y, z, r, color, k) {
+      const m = reg(new THREE.Mesh(
+        new THREE.SphereGeometry(r, 12, 12),
+        new THREE.MeshPhongMaterial({ color, shininess: 45, transparent: true, opacity: 0.95 })
+      ), k);
+      m.position.set(x, y, z);
+      grpEpi.add(m);
+    }
+    addCell(-1.1, 1.08, 1.48, 0.085, 0xfbbf24, "keratinocyte");
+    addCell(0.6, 1.12, 1.48, 0.085, 0xfbbf24, "keratinocyte");
+    addCell(-0.35, 0.92, 1.50, 0.095, 0x92400e, "melanocyte");
+    addCell(-0.22, 0.98, 1.51, 0.045, 0x451a03, "melanin");
+    addCell(-0.46, 0.97, 1.51, 0.045, 0x451a03, "melanin");
+    addCell(0.95, 1.08, 1.49, 0.085, 0x38bdf8, "langerhans");
+    addCell(0.15, 0.89, 1.50, 0.08, 0x84cc16, "merkel");
+
+    // Derma so'rg'ichlari va shaffof derma qatlamlari
+    const papMat = new THREE.MeshPhongMaterial({ color: 0xfb7185, transparent: true, opacity: 0.45 });
+    for (let x = -1.65; x <= 1.65; x += 0.55) {
+      for (let z = -1.25; z <= 1.25; z += 0.55) {
+        const p = reg(new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), papMat.clone()), "papilla");
+        p.scale.set(1, 1.45, 1);
+        p.position.set(x, 0.85, z);
+        grpDer.add(p);
+      }
+    }
+
+    const derPapMat = new THREE.MeshPhongMaterial({ color: 0xfda4af, transparent: true, opacity: 0.24, depthWrite: false });
+    const derPapBox = reg(new THREE.Mesh(new THREE.BoxGeometry(W, 0.45, D), derPapMat), "papillary");
+    derPapBox.position.y = 0.62;
+    const derRetMat = new THREE.MeshPhongMaterial({ color: 0xe07a7a, transparent: true, opacity: 0.32, depthWrite: false });
+    const derRetBox = reg(new THREE.Mesh(new THREE.BoxGeometry(W, 1.22, D), derRetMat), "reticular");
+    derRetBox.position.y = -0.22;
+    grpDer.add(derPapBox, derRetBox);
+
+    // Kollagen tolalari va Fibroblastlar
+    const colMat = new THREE.MeshPhongMaterial({ color: 0xfbcfe8, transparent: true, opacity: 0.55 });
+    for (let i = 0; i < 6; i++) {
+      const y = -0.55 + i * 0.22;
+      const c1 = new THREE.CatmullRomCurve3([new THREE.Vector3(-1.8, y, -1.0 + i * 0.35), new THREE.Vector3(0, y + 0.06, 0.2), new THREE.Vector3(1.8, y - 0.04, 1.1 - i * 0.3)]);
+      grpInner.add(reg(new THREE.Mesh(new THREE.TubeGeometry(c1, 18, 0.014, 6, false), colMat.clone()), "collagen"));
+    }
+    const fibMat = new THREE.MeshPhongMaterial({ color: 0xc084fc, shininess: 40 });
+    [[-1.2, 0.15, 0.4], [0.8, -0.25, -0.3], [-0.2, -0.45, 0.8]].forEach((pos) => {
+      const fb = reg(new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), fibMat.clone()), "fibroblast");
+      fb.scale.set(2.1, 0.7, 0.7);
+      fb.position.set(pos[0], pos[1], pos[2]);
+      grpInner.add(fb);
+    });
+
+    // Gipoderma + yog' to'qimasi
+    const hypMat = new THREE.MeshPhongMaterial({ color: 0xb48a28, transparent: true, opacity: 0.34, depthWrite: false });
+    const hypBox = reg(new THREE.Mesh(new THREE.BoxGeometry(W, 0.95, D), hypMat), "hypodermis");
+    hypBox.position.y = -1.30;
+    grpHyp.add(hypBox);
+
+    const fatMat = new THREE.MeshPhongMaterial({ color: 0xfef08a, shininess: 45 });
+    const fatGeo = new THREE.SphereGeometry(0.22, 12, 12);
+    for (let x = -1.6; x <= 1.6; x += 0.62) {
+      for (let z = -1.15; z <= 1.15; z += 0.62) {
+        const f = reg(new THREE.Mesh(fatGeo, fatMat.clone()), "adipose");
+        f.position.set(x, -1.30 + ((Math.round(x * 10 + z * 10) % 2) ? 0.14 : -0.14), z);
+        grpHyp.add(f);
+      }
+    }
+
+    // Soch + mushaklar (sovuq simulyatsiyada burchagi o'zgaradi)
+    const hairUnits = [];
+    const hairGrp = new THREE.Group();
+    function buildHair(x, z) {
+      const g = new THREE.Group();
+      const shaft = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 2.75, 14), new THREE.MeshPhongMaterial({ color: 0x1e293b, shininess: 65 })), "hair");
+      shaft.position.y = 1.08;
+      const bulb = reg(new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 14), new THREE.MeshPhongMaterial({ color: 0x9f1239, shininess: 35 })), "hair");
+      bulb.position.y = -0.25;
+      const muscle = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.15, 10), new THREE.MeshPhongMaterial({ color: 0xe11d48, shininess: 35 })), "hair");
+      muscle.position.set(0.36, 0.32, 0); muscle.rotation.z = -0.62;
+      g.add(shaft, bulb, muscle);
+      g.position.set(x, 0, z);
+      g.rotation.z = 0.14;
+      hairUnits.push(g);
+      return g;
+    }
+    hairGrp.add(buildHair(-0.75, 0.3), buildHair(0.95, -0.4));
+    grpInner.add(hairGrp);
+
+    // Yog' bezi
+    const sebMesh = reg(new THREE.Mesh(new THREE.SphereGeometry(0.23, 14, 14), new THREE.MeshPhongMaterial({ color: 0xfde047, shininess: 45 })), "sebaceous");
+    sebMesh.scale.set(1.25, 0.9, 0.9);
+    sebMesh.position.set(-0.38, 0.45, 0.32);
+    grpInner.add(sebMesh);
+
+    // Ter bezi, nayi va teshigi (pora)
+    const sweatMat = new THREE.MeshPhongMaterial({ color: 0x38bdf8, shininess: 55 });
+    const sweatCoil = reg(new THREE.Mesh(new THREE.TorusKnotGeometry(0.20, 0.055, 52, 8, 2, 3), sweatMat.clone()), "sweat_gland");
+    sweatCoil.position.set(0.35, -0.45, 0.85);
+    const sweatDuct = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.72, 10), new THREE.MeshPhongMaterial({ color: 0x7dd3fc, shininess: 55 })), "sweat_duct");
+    sweatDuct.position.set(0.35, 0.42, 0.85);
+    const sweatPore = reg(new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.018, 8, 16), new THREE.MeshPhongMaterial({ color: 0xbae6fd })), "sweat_pore");
+    sweatPore.rotation.x = Math.PI / 2;
+    sweatPore.position.set(0.35, 1.48, 0.85);
+    grpInner.add(sweatCoil, sweatDuct, sweatPore);
+
+    // Arteriya, Vena, Kapillyarlar
+    const artMat = new THREE.MeshPhongMaterial({ color: 0xef4444, shininess: 45 });
+    const veinMat = new THREE.MeshPhongMaterial({ color: 0x3b82f6, shininess: 45 });
+    const capMat = new THREE.MeshPhongMaterial({ color: 0xf87171, shininess: 45 });
+    const vesselCurves = [];
+    function addTube(pts, mat, r, k) {
+      const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
+      grpInner.add(reg(new THREE.Mesh(new THREE.TubeGeometry(curve, 26, r, 8, false), mat.clone()), k));
+      return curve;
+    }
+    vesselCurves.push(addTube([[-1.9, -0.82, 0.5], [-0.7, -0.72, 0.65], [0.6, -0.68, 0.45], [1.9, -0.8, 0.55]], artMat, 0.044, "artery"));
+    vesselCurves.push(addTube([[-1.9, -0.95, 0.3], [-0.6, -0.85, 0.45], [0.7, -0.8, 0.28], [1.9, -0.92, 0.38]], veinMat, 0.044, "vein"));
+    vesselCurves.push(addTube([[-0.7, -0.72, 0.65], [-0.68, 0.25, 0.72], [-0.55, 0.82, 0.68]], capMat, 0.025, "capillary"));
+    vesselCurves.push(addTube([[0.6, -0.68, 0.45], [0.62, 0.3, 0.55], [0.7, 0.82, 0.5]], capMat, 0.025, "capillary"));
+
+    // Nervlar va retseptorlar (Meyssner, Pachini, Erkin nerv oxirlari)
+    const nerveMat = new THREE.MeshPhongMaterial({ color: 0xeab308, shininess: 40 });
+    addTube([[-1.5, -1.05, -0.5], [-1.32, -0.25, -0.46], [-1.22, 0.55, -0.42]], nerveMat, 0.026, "nerve");
+    addTube([[-1.22, 0.55, -0.42], [-1.1, 0.82, -0.35], [-1.02, 0.96, -0.32]], nerveMat, 0.015, "free_nerve");
+
+    const meissner = reg(new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 12), new THREE.MeshPhongMaterial({ color: 0xa855f7, shininess: 50 })), "meissner");
+    meissner.scale.set(0.75, 1.35, 0.75);
+    meissner.position.set(1.1, 0.78, 0.55);
+    const pacinian = reg(new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 14), new THREE.MeshPhongMaterial({ color: 0xe2e8f0, shininess: 50 })), "pacinian");
+    pacinian.scale.set(0.85, 1.35, 0.85);
+    pacinian.position.set(-1.32, -0.50, -0.46);
+    grpInner.add(meissner, pacinian);
+
+    // Simulyatsiya zarrachalari
+    const simParticles = [];
+    for (let i = 0; i < 6; i++) {
+      const sp = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 10), new THREE.MeshBasicMaterial({ color: i % 2 ? 0xfca5a5 : 0x93c5fd }));
+      sp.visible = false; grpInner.add(sp);
+      simParticles.push({ mesh: sp, curve: vesselCurves[i % vesselCurves.length], t: i * 0.18, type: "blood" });
+    }
+    for (let i = 0; i < 4; i++) {
+      const sw = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 10), new THREE.MeshBasicMaterial({ color: 0x7dd3fc }));
+      sw.visible = false; grpInner.add(sw);
+      simParticles.push({ mesh: sw, t: i * 0.25, type: "sweat" });
+    }
+
+    // 3D Yorliqlar
+    const PINS = [
+      { k: "epidermis", text: "Epidermis", color: "#f6c28b", pos: new THREE.Vector3(1.5, 1.25, 1.1) },
+      { k: "dermis",    text: "Derma",     color: "#e07a7a", pos: new THREE.Vector3(1.8, 0.05, 1.4) },
+      { k: "hypodermis",text: "Gipoderma", color: "#facc15", pos: new THREE.Vector3(1.7, -1.25, 1.2) },
+      { k: "hair",      text: "Soch",      color: "#94a3b8", pos: new THREE.Vector3(-0.75, 2.0, 0.3) },
+      { k: "sweat_gland",text: "Ter bezi", color: "#38bdf8", pos: new THREE.Vector3(0.35, -0.42, 1.15) },
+      { k: "pacinian",  text: "Pachini",   color: "#e2e8f0", pos: new THREE.Vector3(-1.32, -0.50, -0.65) }
+    ];
+    const lblLayer = document.getElementById("labelsLayer");
+    PINS.forEach((p) => {
+      const el = document.createElement("div");
+      el.className = "pin-label";
+      el.innerHTML = `<span class="dot" style="width:7px;height:7px;background:${p.color}"></span>${p.text}`;
+      el.onclick = () => selectPart(p.k);
+      lblLayer.appendChild(el);
+      p.el = el;
+    });
+
+    let isThick = false, showLabels = true, explodeVal = 0, focusOnly = false, autoSpin = true, simMode = "none", selectedKey = "epidermis";
+
+    function applySkin() {
+      const y = 0.88;
+      mBase.position.y = y;
+      mSpin.position.y = y + 0.18;
+      mGran.position.y = y + 0.34;
+      if (isThick) {
+        mLuc.visible = true;
+        mLuc.position.y = y + 0.46;
+        mCorn.scale.y = 2.4;
+        mCorn.position.y = y + 0.78;
+        hairGrp.visible = false;
+        sebMesh.visible = false;
+        sweatPore.position.y = 1.85;
+      } else {
+        mLuc.visible = false;
+        mCorn.scale.y = 1.0;
+        mCorn.position.y = y + 0.50;
+        hairGrp.visible = true;
+        sebMesh.visible = true;
+        sweatPore.position.y = 1.48;
+      }
+    }
+    applySkin();
+
+    function setSkin(t) {
+      isThick = (t === "thick");
+      document.getElementById("btnThin").classList.toggle("active", !isThick);
+      document.getElementById("btnThick").classList.toggle("active", isThick);
+      applySkin();
+    }
+
+    function renderInfoCard(d) {
+      return `
+        <div class="part-head"><span class="dot" style="background:${d.color};"></span><span>${d.title}</span></div>
+        <div class="latin-sub">${d.latin}</div>
+        <p class="desc-text">${d.desc}</p>
+        <div class="sub-lbl">Vazifasi</div>
+        <p class="desc-text">${d.func}</p>
+        <div class="size-box"><span style="color:var(--muted);font-weight:700;">O‘LCHAMI</span><strong style="text-align:right;">${d.size}</strong></div>
+        <div class="fact-box">${d.fact}</div>`;
+    }
+
+    function selectPart(k, closeup = false) {
+      const d = DB[k];
+      if (!d) return;
+      selectedKey = k;
+      document.querySelectorAll(".part-btn").forEach((b) => b.classList.toggle("active", b.dataset.k === k));
+      const html = renderInfoCard(d);
+      document.getElementById("desktopInfoSlot").innerHTML = html;
+      document.getElementById("mobileInfoSlot").innerHTML = html;
+      applyFocus();
+      if (closeup) {
+        theta = 0.08; phi = 1.32; radius = 5.0; updateCam();
+      }
+    }
+    selectPart("epidermis");
+
+    function switchTab(name, btn) {
+      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      ["info", "parts", "view", "sim"].forEach((t) => {
+        document.getElementById("tab-" + t).style.display = (t === name) ? "block" : "none";
+      });
+    }
+
+    function toggleLabels() {
+      showLabels = !showLabels;
+      document.getElementById("lblSwitch").classList.toggle("on", showLabels);
+      lblLayer.style.display = showLabels ? "block" : "none";
+    }
+
+    function setCut(mode, btn) {
+      document.querySelectorAll(".cut-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      if (mode === "closed") {
+        derPapMat.opacity = 0.88; derRetMat.opacity = 0.90; hypMat.opacity = 0.90;
+      } else if (mode === "corner") {
+        derPapMat.opacity = 0.18; derRetMat.opacity = 0.22; hypMat.opacity = 0.24;
+      } else {
+        derPapMat.opacity = 0.26; derRetMat.opacity = 0.34; hypMat.opacity = 0.36;
+      }
+    }
+
+    function setExplode(val) {
+      explodeVal = Number(val) / 100;
+      document.getElementById("explodePct").textContent = val + "%";
+    }
+
+    function applyFocus() {
+      allMeshes.forEach((m) => {
+        if (!focusOnly) {
+          m.material.opacity = m.userData.baseOp;
+        } else {
+          const match = (m.userData.k === selectedKey) ||
+            (selectedKey === "epidermis" && ["basale", "spinosum", "granulosum", "lucidum", "corneum", "keratinocyte", "melanocyte", "melanin", "langerhans", "merkel"].includes(m.userData.k)) ||
+            (selectedKey === "dermis" && ["papillary", "reticular", "papilla", "collagen", "fibroblast"].includes(m.userData.k)) ||
+            (selectedKey === "hypodermis" && m.userData.k === "adipose");
+          m.material.opacity = match ? Math.max(0.85, m.userData.baseOp) : 0.08;
+        }
+      });
+    }
+
+    function toggleFocus() {
+      focusOnly = !focusOnly;
+      document.getElementById("focusSwitch").classList.toggle("on", focusOnly);
+      applyFocus();
+    }
+
+    function toggleSpin() {
+      autoSpin = !autoSpin;
+      document.getElementById("spinSwitch").classList.toggle("on", autoSpin);
+    }
+
+    function setSim(mode) {
+      simMode = mode;
+      document.getElementById("simCold").classList.toggle("active", mode === "cold");
+      document.getElementById("simBlood").classList.toggle("active", mode === "blood");
+      document.getElementById("simSweat").classList.toggle("active", mode === "sweat");
+      const banner = document.getElementById("simBanner");
+      if (mode === "cold") {
+        banner.style.display = "block";
+        banner.innerHTML = "<strong>Sovuq ta’siri</strong>Mayda mushaklar qisqarib sochlarni tik ko‘taradi («g‘oz terisi») va qon tomirlar issiqlikni saqlash uchun torayadi.";
+      } else if (mode === "blood") {
+        banner.style.display = "block";
+        banner.innerHTML = "<strong>Qon aylanishi</strong>Arteriya va kapillyarlar orqali kislorod keladi, venalar orqali qayta oqadi.";
+      } else if (mode === "sweat") {
+        banner.style.display = "block";
+        banner.innerHTML = "<strong>Ter ajralishi</strong>Ter bezidan ajralgan ter naycha orqali yuqoriga — ter teshigiga chiqadi.";
+      } else {
+        banner.style.display = "none";
+      }
+    }
+
+    // Kamera va pointer boshqaruvi
+    let theta = 0.62, phi = 1.02, radius = 8.4;
+    function updateCam() {
+      camera.position.x = radius * Math.sin(phi) * Math.sin(theta);
+      camera.position.y = radius * Math.cos(phi);
+      camera.position.z = radius * Math.sin(phi) * Math.cos(theta);
+      camera.lookAt(0, -0.05, 0);
+    }
+    function resetCam() { theta = 0.62; phi = 1.02; radius = 8.4; updateCam(); }
+    function zoomBy(d) { radius = Math.max(4.4, Math.min(13.5, radius + d)); updateCam(); }
+    updateCam();
+
+    let dragging = false, lx = 0, ly = 0, dx = 0, dy = 0;
+    canvas.addEventListener("pointerdown", (e) => { dragging = true; lx = dx = e.clientX; ly = dy = e.clientY; });
+    window.addEventListener("pointerup", (e) => {
+      if (dragging && Math.hypot(e.clientX - dx, e.clientY - dy) < 6) {
+        const rect = canvas.getBoundingClientRect();
+        const ptr = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+        const rc = new THREE.Raycaster();
+        rc.setFromCamera(ptr, camera);
+        const hits = rc.intersectObjects(root.children, true);
+        if (hits.length) {
+          let o = hits[0].object;
+          while (o && !o.userData.k) o = o.parent;
+          if (o && o.userData.k) selectPart(o.userData.k);
+        }
+      }
+      dragging = false;
+    });
+    window.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      autoSpin = false;
+      document.getElementById("spinSwitch").classList.remove("on");
+      theta -= (e.clientX - lx) * 0.011;
+      phi = Math.max(0.28, Math.min(2.55, phi - (e.clientY - ly) * 0.011));
+      lx = e.clientX; ly = e.clientY;
+      updateCam();
+    });
+    canvas.addEventListener("wheel", (e) => zoomBy(e.deltaY * 0.008), { passive: true });
+
+    function fitSize() {
+      const box = canvas.parentElement;
+      const w = box.clientWidth || window.innerWidth || 360;
+      const h = box.clientHeight || 360;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+    }
+    fitSize();
+    window.addEventListener("resize", fitSize);
+    if (window.ResizeObserver) new ResizeObserver(fitSize).observe(canvas.parentElement);
+
+    function animate() {
+      requestAnimationFrame(animate);
+      if (autoSpin && !dragging) { theta += 0.0032; updateCam(); }
+
+      grpEpi.position.y += (explodeVal * 0.9 - grpEpi.position.y) * 0.12;
+      grpHyp.position.y += (-explodeVal * 0.9 - grpHyp.position.y) * 0.12;
+
+      const targetHairRot = (simMode === "cold") ? 0.01 : 0.14;
+      hairUnits.forEach((h) => { h.rotation.z += (targetHairRot - h.rotation.z) * 0.08; });
+
+      simParticles.forEach((p) => {
+        if (p.type === "blood") {
+          p.mesh.visible = (simMode === "blood");
+          if (p.mesh.visible) {
+            p.t = (p.t + 0.006) % 1;
+            p.mesh.position.copy(p.curve.getPointAt(p.t));
+          }
+        } else {
+          p.mesh.visible = (simMode === "sweat");
+          if (p.mesh.visible) {
+            p.t = (p.t + 0.008) % 1;
+            p.mesh.position.set(0.35, -0.35 + p.t * 1.8, 0.85);
+          }
+        }
+      });
+
+      renderer.render(scene, camera);
+
+      if (showLabels) {
+        const w = canvas.clientWidth, h = canvas.clientHeight;
+        PINS.forEach((p) => {
+          if (p.k === "hair" && isThick) { p.el.style.display = "none"; return; }
+          const v = p.pos.clone();
+          if (p.k === "epidermis") v.y += grpEpi.position.y;
+          if (p.k === "hypodermis") v.y += grpHyp.position.y;
+          v.project(camera);
+          p.el.style.display = v.z < 1 ? "flex" : "none";
+          p.el.style.left = ((v.x * 0.5 + 0.5) * w) + "px";
+          p.el.style.top = ((-v.y * 0.5 + 0.5) * h) + "px";
+        });
+      }
+    }
+    animate();
+  </script>
+</body>
+</html>
