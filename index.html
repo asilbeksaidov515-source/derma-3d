@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>3D Teri Atlasi</title>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1324;
+      --panel: rgba(15, 23, 42, 0.92);
+      --border: rgba(148, 163, 184, 0.22);
+      --teal: #14b8a6;
+      --blue: #38bdf8;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: radial-gradient(circle at 50% 35%, #162544 0%, #070c18 100%);
+      color: var(--text);
+      height: 100dvh;
+      width: 100vw;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      z-index: 20;
+      flex-shrink: 0;
+    }
+
+    .switcher {
+      display: flex;
+      background: rgba(30, 41, 59, 0.9);
+      padding: 3px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      gap: 3px;
+    }
+
+    .sw-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .sw-btn.active {
+      background: var(--teal);
+      color: #fff;
+    }
+
+    .actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .act-btn {
+      border: 1px solid var(--border);
+      background: rgba(30, 41, 59, 0.9);
+      color: var(--text);
+      padding: 6px 10px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .act-btn.active {
+      border-color: var(--teal);
+      background: rgba(20, 184, 166, 0.2);
+      color: #5eead4;
+    }
+
+    .stage {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      min-height: 300px;
+      overflow: hidden;
+    }
+
+    #canvas3d {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #canvas3d:active { cursor: grabbing; }
+
+    .zoom-box {
+      position: absolute;
+      right: 12px;
+      bottom: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      z-index: 15;
+    }
+
+    .z-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: #fff;
+      font-size: 18px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .bottom-sheet {
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+      z-index: 20;
+      flex-shrink: 0;
+    }
+
+    .part-pills {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 8px;
+      scrollbar-width: none;
+    }
+    .part-pills::-webkit-scrollbar { display: none; }
+
+    .p-pill {
+      border: 1px solid var(--border);
+      background: rgba(30, 41, 59, 0.85);
+      color: var(--muted);
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .p-pill.active {
+      border-color: var(--teal);
+      background: rgba(20, 184, 166, 0.22);
+      color: #fff;
+    }
+
+    .info-box {
+      background: rgba(30, 41, 59, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+
+    .info-box h3 {
+      font-size: 14px;
+      font-weight: 800;
+      color: #fff;
+    }
+
+    .info-box h3 span {
+      color: var(--blue);
+      font-weight: 600;
+      font-style: italic;
+      font-size: 12px;
+      margin-left: 4px;
+    }
+
+    .info-box p {
+      font-size: 12px;
+      line-height: 1.45;
+      color: #cbd5e1;
+      margin-top: 4px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="switcher">
+      <button class="sw-btn active" id="btnThin" onclick="setSkin('thin')">Yupqa teri</button>
+      <button class="sw-btn" id="btnThick" onclick="setSkin('thick')">Qalin teri</button>
+    </div>
+    <div class="actions">
+      <button class="act-btn" id="btnExplode" onclick="toggleExplode()">Qatlamlar</button>
+      <button class="act-btn active" id="btnSpin" onclick="toggleSpin()">360°</button>
+      <button class="act-btn" onclick="resetCam()">↺</button>
+    </div>
+  </header>
+
+  <div class="stage">
+    <canvas id="canvas3d"></canvas>
+    <div class="zoom-box">
+      <button class="z-btn" onclick="zoomBy(-1.1)">+</button>
+      <button class="z-btn" onclick="zoomBy(1.1)">−</button>
+    </div>
+  </div>
+
+  <div class="bottom-sheet">
+    <div class="part-pills" id="partPills"></div>
+    <div class="info-box">
+      <h3 id="infoTitle">Epidermis <span>Epidermis</span></h3>
+      <p id="infoDesc">Terining eng ustki himoya qatlami. Qon tomirlari bo‘lmaydi, ko‘p qavatli yassi muguzlanuvchi epiteliydan iborat.</p>
+    </div>
+  </div>
+
+  <script>
+    const PARTS = {
+      epidermis: {
+        name: "Epidermis",
+        latin: "Epidermis",
+        desc: "Terining eng ustki himoya qatlami (bazal, tikanaksimon, donador, yaltiroq [qalin terida] va muguz qavatlardan iborat). Qon tomiri yo‘q."
+      },
+      dermis: {
+        name: "Derma (Asl teri)",
+        latin: "Dermis (Corium)",
+        desc: "So‘rg‘ichsimon va to‘rsimon qavatlardan iborat biriktiruvchi to‘qima. Kollagen, elastin, qon tomirlar, nervlar va bezlar shu yerda joylashadi."
+      },
+      hypodermis: {
+        name: "Gipoderma",
+        latin: "Tela subcutanea",
+        desc: "Teri osti yog‘ kletchatkasi — issiqlikni saqlaydi, zarbalardan himoya qiladi va energiya zaxirasi vazifasini bajaradi."
+      },
+      hair: {
+        name: "Soch follikulasi va mushak",
+        latin: "Folliculus pili",
+        desc: "Soch ildizi, soch o‘zagi va soch ko‘taruvchi silliq mushak (m. arrector pili). Qalin terida (kaft va tovon) bo‘lmaydi."
+      },
+      glands: {
+        name: "Yog‘ va ter bezlari",
+        latin: "Glandulae sebaceae et sudoriferae",
+        desc: "Yog‘ bezi teri va sochni yumshatib himoya qiladi; ter bezi termoregulyatsiya va chiqaruv vazifasini bajaradi."
+      },
+      vessels: {
+        name: "Qon tomirlar va nervlar",
+        latin: "Vasa sanguinea et nervi",
+        desc: "Derma va gipodermada joylashgan arterial (qizil) va venoz (ko‘k) kapillyar chigallari hamda sezuvchi nerv oxirlari."
+      }
+    };
+
+    const canvas = document.getElementById("canvas3d");
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+
+    // Yorug'lik
+    scene.add(new THREE.AmbientLight(0xffffff, 0.78));
+    const dir1 = new THREE.DirectionalLight(0xffffff, 0.95);
+    dir1.position.set(6, 10, 7);
+    scene.add(dir1);
+    const dir2 = new THREE.DirectionalLight(0x38bdf8, 0.4);
+    dir2.position.set(-6, 3, -6);
+    scene.add(dir2);
+
+    const root = new THREE.Group();
+    scene.add(root);
+
+    // Guruhlar (qatlamlar ajralishi va bosilganda aniqlash uchun)
+    const grpEpi = new THREE.Group(); grpEpi.userData.part = "epidermis";
+    const grpDer = new THREE.Group(); grpDer.userData.part = "dermis";
+    const grpHyp = new THREE.Group(); grpHyp.userData.part = "hypodermis";
+    const grpHair = new THREE.Group(); grpHair.userData.part = "hair";
+    const grpGlands = new THREE.Group(); grpGlands.userData.part = "glands";
+    const grpVessels = new THREE.Group(); grpVessels.userData.part = "vessels";
+    root.add(grpHyp, grpDer, grpEpi, grpHair, grpGlands, grpVessels);
+
+    const W = 4.2, D = 3.2;
+
+    // 1. Epidermis qatlamlari (yupqa va qalin teri farqi bilan)
+    const epiBaseMat = new THREE.MeshPhongMaterial({ color: 0xd97757, shininess: 25 });
+    const epiSpinyMat = new THREE.MeshPhongMaterial({ color: 0xe89b78, shininess: 25 });
+    const epiGranMat = new THREE.MeshPhongMaterial({ color: 0xf2ba96, shininess: 25 });
+    const epiLucMat = new THREE.MeshPhongMaterial({ color: 0xfde68a, shininess: 40 });
+    const epiCornMat = new THREE.MeshPhongMaterial({ color: 0xf7d7ba, shininess: 18 });
+
+    const epiBase = new THREE.Mesh(new THREE.BoxGeometry(W, 0.14, D), epiBaseMat);
+    const epiSpiny = new THREE.Mesh(new THREE.BoxGeometry(W, 0.22, D), epiSpinyMat);
+    const epiGran = new THREE.Mesh(new THREE.BoxGeometry(W, 0.12, D), epiGranMat);
+    const epiLuc = new THREE.Mesh(new THREE.BoxGeometry(W, 0.14, D), epiLucMat);
+    const epiCorn = new THREE.Mesh(new THREE.BoxGeometry(W, 0.22, D), epiCornMat);
+    grpEpi.add(epiBase, epiSpiny, epiGran, epiLuc, epiCorn);
+
+    // 2. Derma
+    const derMat = new THREE.MeshPhongMaterial({ color: 0xe07a7a, shininess: 20 });
+    const derMesh = new THREE.Mesh(new THREE.BoxGeometry(W, 1.45, D), derMat);
+    derMesh.position.y = 0.05;
+    grpDer.add(derMesh);
+
+    // 3. Gipoderma + yog' sharikchalari
+    const hypMat = new THREE.MeshPhongMaterial({ color: 0xd9a738, shininess: 30 });
+    const hypMesh = new THREE.Mesh(new THREE.BoxGeometry(W, 0.95, D), hypMat);
+    hypMesh.position.y = -1.15;
+    grpHyp.add(hypMesh);
+
+    const fatGeo = new THREE.SphereGeometry(0.21, 12, 12);
+    const fatMat = new THREE.MeshPhongMaterial({ color: 0xfef08a, shininess: 45 });
+    for (let x = -1.7; x <= 1.7; x += 0.56) {
+      for (let z = -1.2; z <= 1.2; z += 0.6) {
+        const s = new THREE.Mesh(fatGeo, fatMat);
+        s.position.set(x, -1.15 + ((Math.abs(x + z) * 10) % 2 ? 0.14 : -0.14), z);
+        grpHyp.add(s);
+      }
+    }
+
+    // 4. Soch follikulasi va mushak
+    function makeHair(x, z) {
+      const g = new THREE.Group();
+      const shaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.055, 0.065, 2.55, 14),
+        new THREE.MeshPhongMaterial({ color: 0x1e293b, shininess: 60 })
+      );
+      shaft.position.y = 1.05;
+      const bulb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.16, 14, 14),
+        new THREE.MeshPhongMaterial({ color: 0x881337, shininess: 30 })
+      );
+      bulb.position.y = -0.22;
+      const muscle = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.04, 0.05, 1.05, 10),
+        new THREE.MeshPhongMaterial({ color: 0xe11d48, shininess: 35 })
+      );
+      muscle.position.set(0.32, 0.35, 0);
+      muscle.rotation.z = -0.62;
+      g.add(shaft, bulb, muscle);
+      g.position.set(x, 0, z);
+      g.rotation.z = 0.1;
+      return g;
+    }
+    grpHair.add(makeHair(-0.6, 0.25), makeHair(0.95, -0.35));
+
+    // 5. Yog' va ter bezlari
+    const sebMat = new THREE.MeshPhongMaterial({ color: 0xfde047, shininess: 40 });
+    const seb1 = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 14), sebMat);
+    seb1.scale.set(1.2, 0.9, 0.9);
+    seb1.position.set(-0.28, 0.45, 0.28);
+    grpGlands.add(seb1);
+
+    const sweatMat = new THREE.MeshPhongMaterial({ color: 0x38bdf8, shininess: 50 });
+    const sweatCoil = new THREE.Mesh(new THREE.TorusKnotGeometry(0.18, 0.055, 48, 8, 2, 3), sweatMat);
+    sweatCoil.position.set(0.25, -0.42, 0.95);
+    const sweatDuct = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.55, 10), sweatMat);
+    sweatDuct.position.set(0.25, 0.36, 0.95);
+    grpGlands.add(sweatCoil, sweatDuct);
+
+    // 6. Qon tomirlar (arterial qizil + venoz ko'k)
+    const artMat = new THREE.MeshPhongMaterial({ color: 0xef4444, shininess: 40 });
+    const veinMat = new THREE.MeshPhongMaterial({ color: 0x3b82f6, shininess: 40 });
+    function addVessel(pts, mat, r = 0.035) {
+      const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
+      grpVessels.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 24, r, 8, false), mat));
+    }
+    addVessel([[-2.05, -0.75, 0.5], [-0.8, -0.65, 0.65], [0.5, -0.58, 0.45], [2.05, -0.72, 0.55]], artMat, 0.045);
+    addVessel([[-2.05, -0.88, 0.35], [-0.7, -0.78, 0.45], [0.6, -0.7, 0.3], [2.05, -0.84, 0.4]], veinMat, 0.045);
+    addVessel([[-0.8, -0.65, 0.65], [-0.75, 0.25, 0.8], [-0.6, 0.72, 0.75]], artMat, 0.028);
+    addVessel([[0.5, -0.58, 0.45], [0.55, 0.32, 0.6], [0.65, 0.72, 0.55]], veinMat, 0.028);
+
+    // Part pills
+    const pillsWrap = document.getElementById("partPills");
+    Object.keys(PARTS).forEach((k, idx) => {
+      const b = document.createElement("button");
+      b.className = "p-pill" + (idx === 0 ? " active" : "");
+      b.textContent = PARTS[k].name;
+      b.dataset.part = k;
+      b.onclick = () => selectPart(k);
+      pillsWrap.appendChild(b);
+    });
+
+    function selectPart(key) {
+      const p = PARTS[key];
+      if (!p) return;
+      document.querySelectorAll(".p-pill").forEach((el) => el.classList.toggle("active", el.dataset.part === key));
+      document.getElementById("infoTitle").innerHTML = `${p.name} <span>${p.latin}</span>`;
+      document.getElementById("infoDesc").textContent = p.desc;
+    }
+
+    let isThick = false;
+    let exploded = false;
+    let autoSpin = true;
+
+    function applySkinLayout() {
+      const yStart = 0.85;
+      epiBase.position.y = yStart;
+      epiSpiny.position.y = yStart + 0.18;
+      epiGran.position.y = yStart + 0.35;
+      if (isThick) {
+        epiLuc.visible = true;
+        epiLuc.position.y = yStart + 0.48;
+        epiCorn.scale.y = 2.4;
+        epiCorn.position.y = yStart + 0.81;
+        grpHair.visible = false;
+        seb1.visible = false;
+      } else {
+        epiLuc.visible = false;
+        epiCorn.scale.y = 1.0;
+        epiCorn.position.y = yStart + 0.52;
+        grpHair.visible = true;
+        seb1.visible = true;
+      }
+    }
+    applySkinLayout();
+
+    function setSkin(type) {
+      isThick = (type === "thick");
+      document.getElementById("btnThin").classList.toggle("active", !isThick);
+      document.getElementById("btnThick").classList.toggle("active", isThick);
+      applySkinLayout();
+    }
+
+    function toggleExplode() {
+      exploded = !exploded;
+      document.getElementById("btnExplode").classList.toggle("active", exploded);
+    }
+
+    function toggleSpin() {
+      autoSpin = !autoSpin;
+      document.getElementById("btnSpin").classList.toggle("active", autoSpin);
+    }
+
+    // Kamera boshqaruvi (barmoq + sichqoncha)
+    let theta = 0.65, phi = 1.02, radius = 8.4;
+    function updateCam() {
+      camera.position.x = radius * Math.sin(phi) * Math.sin(theta);
+      camera.position.y = radius * Math.cos(phi);
+      camera.position.z = radius * Math.sin(phi) * Math.cos(theta);
+      camera.lookAt(0, -0.05, 0);
+    }
+    function resetCam() {
+      theta = 0.65; phi = 1.02; radius = 8.4;
+      updateCam();
+    }
+    function zoomBy(delta) {
+      radius = Math.max(4.8, Math.min(13.5, radius + delta));
+      updateCam();
+    }
+    updateCam();
+
+    let dragging = false, lx = 0, ly = 0, downX = 0, downY = 0;
+    canvas.addEventListener("pointerdown", (e) => {
+      dragging = true;
+      lx = downX = e.clientX;
+      ly = downY = e.clientY;
+    });
+    window.addEventListener("pointerup", (e) => {
+      if (dragging && Math.hypot(e.clientX - downX, e.clientY - downY) < 6) {
+        pickPartAt(e.clientX, e.clientY);
+      }
+      dragging = false;
+    });
+    window.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      autoSpin = false;
+      document.getElementById("btnSpin").classList.remove("active");
+      theta -= (e.clientX - lx) * 0.011;
+      phi = Math.max(0.28, Math.min(2.55, phi - (e.clientY - ly) * 0.011));
+      lx = e.clientX; ly = e.clientY;
+      updateCam();
+    });
+    canvas.addEventListener("wheel", (e) => {
+      zoomBy(e.deltaY * 0.008);
+    }, { passive: true });
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    function pickPartAt(cx, cy) {
+      const rect = canvas.getBoundingClientRect();
+      pointer.x = ((cx - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((cy - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(root.children, true);
+      if (hits.length) {
+        let obj = hits[0].object;
+        while (obj && !obj.userData.part) obj = obj.parent;
+        if (obj && obj.userData.part) selectPart(obj.userData.part);
+      }
+    }
+
+    function fitSize() {
+      const stage = canvas.parentElement;
+      const w = stage.clientWidth || window.innerWidth || 360;
+      const h = stage.clientHeight || 400;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+    }
+    fitSize();
+    window.addEventListener("resize", fitSize);
+    if (window.ResizeObserver) new ResizeObserver(fitSize).observe(canvas.parentElement);
+
+    function animate() {
+      requestAnimationFrame(animate);
+      if (autoSpin && !dragging) {
+        theta += 0.004;
+        updateCam();
+      }
+      const targetEpi = exploded ? 0.65 : 0;
+      const targetHyp = exploded ? -0.65 : 0;
+      grpEpi.position.y += (targetEpi - grpEpi.position.y) * 0.12;
+      grpHyp.position.y += (targetHyp - grpHyp.position.y) * 0.12;
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
